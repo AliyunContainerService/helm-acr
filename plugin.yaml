@@ -1,6 +1,6 @@
 name: "cm-push"
-version: "0.8.2"
-usage: "Please see https://github.com/AliyunContainerService/helm-acr for usage"
+version: "0.8.4"
+usage: "Please see https://github.com/Gezi-lzq/helm-acr for usage"
 description: "Push chart package to Alibaba Container Registry"
 command: "$HELM_PLUGIN_DIR/bin/helm-cm-push"
 downloaders:
