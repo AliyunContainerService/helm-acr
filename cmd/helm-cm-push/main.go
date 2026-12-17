@@ -155,7 +155,7 @@ func newPushCmd(args []string) *cobra.Command {
 	f.BoolVarP(&p.insecureSkipVerify, "insecure", "", false, "Connect to server with an insecure way by skipping certificate verification [$HELM_REPO_INSECURE]")
 	f.BoolVarP(&p.forceUpload, "force", "f", false, "Force upload even if chart version exists")
 	f.BoolVarP(&p.dependencyUpdate, "dependency-update", "d", false, `update dependencies from "requirements.yaml" to dir "charts/" before packaging`)
-	f.BoolVarP(&p.checkHelmVersion, "check-helm-version", "", false, `outputs either "2" or "3" indicating the current Helm major version`)
+	f.BoolVarP(&p.checkHelmVersion, "check-helm-version", "", false, `outputs "2", "3" or "4", the major version of the helm invoking this plugin`)
 	f.Parse(args)
 
 	v2settings.AddFlags(f)

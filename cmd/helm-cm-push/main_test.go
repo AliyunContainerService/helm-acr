@@ -5,17 +5,16 @@ package main
 import (
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"k8s.io/helm/pkg/getter"
-	"k8s.io/helm/pkg/helm/helmpath"
-	"k8s.io/helm/pkg/repo"
-	"k8s.io/helm/pkg/tlsutil"
+	v3repo "helm.sh/helm/v3/pkg/repo"
 )
 
 var (
@@ -37,30 +36,9 @@ func TestPushCmd(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	// Create new Helm home w/ test repo
-	tmp, err := ioutil.TempDir("", "helm-push-test")
-	if err != nil {
-		t.Error("unexpected error creating temp test dir", err)
-	}
-	defer os.RemoveAll(tmp)
+	dir := registerTestRepoInHelmEnvironment(t, ts.URL)
+	defer os.RemoveAll(dir)
 
-	home := helmpath.Home(tmp)
-	f := repo.NewRepoFile()
-
-	entry := repo.Entry{}
-	entry.Name = "helm-push-test"
-	entry.URL = ts.URL
-
-	_, err = repo.NewChartRepository(&entry, getter.All(v2settings))
-	if err != nil {
-		t.Error("unexpected error created test repository", err)
-	}
-
-	f.Update(&entry)
-	os.MkdirAll(home.Repository(), 0777)
-	f.WriteFile(home.RepositoryFile(), 0644)
-
-	os.Setenv("HELM_HOME", home.String())
 	os.Setenv("HELM_REPO_USERNAME", "myuser")
 	os.Setenv("HELM_REPO_PASSWORD", "mypass")
 	os.Setenv("HELM_REPO_CONTEXT_PATH", "/x/y/z")
@@ -68,7 +46,7 @@ func TestPushCmd(t *testing.T) {
 	// Not enough args
 	args := []string{}
 	cmd := newPushCmd(args)
-	err = cmd.RunE(cmd, args)
+	err := cmd.RunE(cmd, args)
 	if err == nil {
 		t.Error("expecting error with missing args, instead got nil")
 	}
@@ -167,9 +145,13 @@ func TestPushCmdWithTlsEnabledServer(t *testing.T) {
 		t.Fatalf("failed to load certificate and key with error: %s", err.Error())
 	}
 
-	caCertPool, err := tlsutil.CertPoolFromFile(testServerCAPath)
+	serverCA, err := ioutil.ReadFile(testServerCAPath)
 	if err != nil {
-		t.Fatalf("load server CA file failed with error: %s", err.Error())
+		t.Fatalf("failed to read server CA file with error: %s", err.Error())
+	}
+	caCertPool := x509.NewCertPool()
+	if !caCertPool.AppendCertsFromPEM(serverCA) {
+		t.Fatalf("no certificates found in %s", testServerCAPath)
 	}
 
 	ts.TLS = &tls.Config{
@@ -181,30 +163,9 @@ func TestPushCmdWithTlsEnabledServer(t *testing.T) {
 	ts.StartTLS()
 	defer ts.Close()
 
-	// Create new Helm home w/ test repo
-	tmp, err := ioutil.TempDir("", "helm-push-test")
-	if err != nil {
-		t.Error("unexpected error creating temp test dir", err)
-	}
-	defer os.RemoveAll(tmp)
+	dir := registerTestRepoInHelmEnvironment(t, ts.URL)
+	defer os.RemoveAll(dir)
 
-	home := helmpath.Home(tmp)
-	f := repo.NewRepoFile()
-
-	entry := repo.Entry{}
-	entry.Name = "helm-push-test"
-	entry.URL = ts.URL
-
-	_, err = repo.NewChartRepository(&entry, getter.All(v2settings))
-	if err != nil {
-		t.Error("unexpected error created test repository", err)
-	}
-
-	f.Update(&entry)
-	os.MkdirAll(home.Repository(), 0777)
-	f.WriteFile(home.RepositoryFile(), 0644)
-
-	os.Setenv("HELM_HOME", home.String())
 	os.Setenv("HELM_REPO_USERNAME", "myuser")
 	os.Setenv("HELM_REPO_PASSWORD", "mypass")
 	os.Setenv("HELM_REPO_CONTEXT_PATH", "/x/y/z")
@@ -226,4 +187,30 @@ func TestPushCmdWithTlsEnabledServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpecting error uploading tarball: %s", err)
 	}
+}
+
+func registerTestRepoInHelmEnvironment(t *testing.T, url string) string {
+	dir, err := ioutil.TempDir("", "helm-push-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f := v3repo.NewFile()
+	f.Update(&v3repo.Entry{Name: "helm-push-test", URL: url})
+	repoFile := filepath.Join(dir, "repositories.yaml")
+	if err := f.WriteFile(repoFile, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// No helm binary exists at that path: version detection then falls back
+	// to Helm 3, keeping the tests independent of the helm installed on the host.
+	for key, value := range map[string]string{
+		"HELM_BIN":               filepath.Join(dir, "helm"),
+		"HELM_REPOSITORY_CONFIG": repoFile,
+		"HELM_REPOSITORY_CACHE":  filepath.Join(dir, "cache"),
+		"HELM_PLUGINS":           filepath.Join(dir, "plugins"),
+	} {
+		os.Setenv(key, value)
+	}
+	return dir
 }

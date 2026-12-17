@@ -10,7 +10,7 @@ This project is forked from [chartmuseum/helm-push](https://github.com/chartmuse
 Some modifications has been made to meet the security requirements on Alibaba Cloud:
 * the plugin is able to talk to auth server to gain a Bearer Token.
 * the plugin is able to use the Bearer Token to download/upload charts to Chartmuseum.
-* the plugin registers `acr`(short for Alibaba Cloud Container Registry) as protocol name in `plugin.yaml`.
+* the plugin registers `acr`(short for Alibaba Cloud Container Registry) as chart repository protocol.
 
 ### Installation
 
@@ -18,15 +18,19 @@ Some modifications has been made to meet the security requirements on Alibaba Cl
 # make sure you have git installed
 yum install -y git
 
-# install plugin
+# install plugin (Helm 2 and 3)
 helm plugin install https://github.com/AliyunContainerService/helm-acr
+
+# install plugin (Helm 4, which cannot verify plugins installed from git)
+helm plugin install https://github.com/AliyunContainerService/helm-acr --verify=false
 ```
+
+Helm 4 loads a plugin either as a command or as a downloader, never both. The plugin therefore consists of two entries: `cm-push` provides the `helm cm-push` command, and `acr-getter` provides the `acr://` protocol used by `helm repo add`, `helm repo update` and `helm pull`. The install hook creates `acr-getter` next to `cm-push`, and removing `cm-push` (`helm plugin uninstall`, or `helm plugin remove` on Helm 2) removes both.
 
 ### Usage
 
 Before you use Alibaba Cloud Container Registry's hosted Helm charts service, you should:
 * purchase an ACR Enterprise Edition instance and activate its Helm charts service
-* have a Kubernetes cluster and have `helm init` done
 * make sure you have Internet access to GitHub to download plugin
 * create a Helm chart namespace in your ACR Enterprise Edition
 
@@ -49,10 +53,10 @@ rm -r hello-acr
 helm repo update
 
 # show all remote charts
-helm search
+helm search repo hello-acr
 
 # fetch the chart we uploaded
-helm fetch demo/hello-acr
+helm pull demo/hello-acr
 
 # delete local repository
 helm repo remove demo

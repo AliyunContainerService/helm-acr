@@ -33,26 +33,7 @@ func GetRepoByURL(url string) (*Repo, error) {
 	if !exists {
 		return nil, fmt.Errorf("no repo url %q found", url)
 	}
-
-	// FIXME
-	// https://github.com/chartmuseum/helm-push/issues/54
-	if HelmMajorVersionCurrent() == HelmMajorVersion2 {
-		_ = os.Setenv("HELM_PLUGINS", os.Getenv("HELM_PLUGIN"))
-	}
-
-	settings := cli.New()
-	getters := getter.All(settings)
-	cr, err := repo.NewChartRepository(entry, getters)
-	if err != nil {
-		return nil, err
-	}
-
-	if HelmMajorVersionCurrent() == HelmMajorVersion2 {
-		home := v2helmHome()
-		cr.CachePath = filepath.Join(home.Repository(), "cache")
-	}
-
-	return &Repo{cr}, nil
+	return newRepo(entry)
 }
 
 // GetRepoByName returns repository by name
@@ -65,10 +46,15 @@ func GetRepoByName(name string) (*Repo, error) {
 	if !exists {
 		return nil, fmt.Errorf("no repo named %q found", name)
 	}
+	return newRepo(entry)
+}
 
-	// FIXME
-	// https://github.com/chartmuseum/helm-push/issues/54
+// newRepo returns a repository that reads the index cache written by the
+// helm version in use.
+func newRepo(entry *repo.Entry) (*Repo, error) {
 	if HelmMajorVersionCurrent() == HelmMajorVersion2 {
+		// FIXME
+		// https://github.com/chartmuseum/helm-push/issues/54
 		_ = os.Setenv("HELM_PLUGINS", os.Getenv("HELM_PLUGIN"))
 	}
 
@@ -82,6 +68,10 @@ func GetRepoByName(name string) (*Repo, error) {
 	if HelmMajorVersionCurrent() == HelmMajorVersion2 {
 		home := v2helmHome()
 		cr.CachePath = filepath.Join(home.Repository(), "cache")
+	} else {
+		// helm passes its own index cache location, which differs from the
+		// library default when HELM_CACHE_HOME is customized.
+		cr.CachePath = settings.RepositoryCache
 	}
 
 	return &Repo{cr}, nil

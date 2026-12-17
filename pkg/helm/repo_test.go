@@ -3,8 +3,10 @@ package helm
 import (
 	"io/ioutil"
 	"os"
+	"path/filepath"
 	"testing"
 
+	v3repo "helm.sh/helm/v3/pkg/repo"
 	"k8s.io/helm/pkg/getter"
 	helm_env "k8s.io/helm/pkg/helm/environment"
 	"k8s.io/helm/pkg/helm/helmpath"
@@ -16,6 +18,8 @@ var (
 )
 
 func TestGetRepoByName(t *testing.T) {
+	defer useHelmMajorVersion(HelmMajorVersion2)()
+
 	// Non-existent repo
 	_, err := GetRepoByName("nonexistentrepo")
 	if err == nil {
@@ -60,6 +64,38 @@ func TestGetRepoByName(t *testing.T) {
 		t.Error("expecting error getting test repo after removed, instead got nil")
 	}
 
+}
+
+func TestGetRepoByNameUsesHelmRepositoryCache(t *testing.T) {
+	tmp, err := ioutil.TempDir("", "helm-push-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tmp)
+
+	repoFile := filepath.Join(tmp, "repositories.yaml")
+	f := v3repo.NewFile()
+	f.Update(&v3repo.Entry{Name: "helm-push-test", URL: "http://localhost:8080"})
+	if err := f.WriteFile(repoFile, 0644); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(tmp, "cache")
+	defer setenv("HELM_REPOSITORY_CONFIG", repoFile)()
+	defer setenv("HELM_REPOSITORY_CACHE", cache)()
+	defer setenv("HELM_PLUGINS", filepath.Join(tmp, "plugins"))()
+
+	previous := helmMajorVersionCurrent
+	defer func() { helmMajorVersionCurrent = previous }()
+	for _, version := range []HelmMajorVersion{HelmMajorVersion3, HelmMajorVersion4} {
+		helmMajorVersionCurrent = version
+		r, err := GetRepoByName("helm-push-test")
+		if err != nil {
+			t.Fatalf("unexpected error getting test repo on Helm %d: %v", version, err)
+		}
+		if r.CachePath != cache {
+			t.Errorf("Helm %d: expected cache path %q, got %q", version, cache, r.CachePath)
+		}
+	}
 }
 
 func TestTempRepoFromURL(t *testing.T) {
