@@ -25,7 +25,7 @@ helm plugin install https://github.com/AliyunContainerService/helm-acr
 helm plugin install https://github.com/AliyunContainerService/helm-acr --verify=false
 ```
 
-Helm 4 loads a plugin either as a command or as a downloader, never both. The plugin therefore consists of two entries: `cm-push` provides the `helm cm-push` command, and `acr-getter` provides the `acr://` protocol used by `helm repo add`, `helm repo update` and `helm pull`. The install hook creates `acr-getter` next to `cm-push`, and `helm plugin uninstall cm-push` removes both (on Helm 2, remove the leftover with `helm plugin remove acr-getter`).
+Helm 4 loads a plugin either as a command or as a downloader, never both. The plugin therefore consists of two entries: `cm-push` provides the `helm cm-push` command, and `acr-getter` provides the `acr://` protocol used by `helm repo add`, `helm repo update` and `helm pull`. The install hook creates `acr-getter` next to `cm-push`, and removing `cm-push` (`helm plugin uninstall`, or `helm plugin remove` on Helm 2) removes both.
 
 ### Usage
 
