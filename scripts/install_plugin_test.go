@@ -24,7 +24,7 @@ type pluginDirs struct {
 	getter  string
 }
 
-func installPlugin(t *testing.T, mainDirName string) (pluginDirs, *plugin.Metadata) {
+func newPluginDirs(t *testing.T, mainDirName string) pluginDirs {
 	if runtime.GOOS == "windows" {
 		t.Skip("the install hook is a POSIX shell script")
 	}
@@ -43,6 +43,11 @@ func installPlugin(t *testing.T, mainDirName string) (pluginDirs, *plugin.Metada
 	if err := ioutil.WriteFile(filepath.Join(dirs.main, "plugin.yaml"), manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
+	return dirs
+}
+
+func installPlugin(t *testing.T, mainDirName string) (pluginDirs, *plugin.Metadata) {
+	dirs := newPluginDirs(t, mainDirName)
 
 	output, err := runInstallHook("HELM_PLUGIN_DIR="+dirs.main, "HELM_PUSH_PLUGIN_NO_INSTALL_HOOK=1")
 	if err != nil {
@@ -182,6 +187,28 @@ func TestDeleteHookWithoutPluginDirRemovesNothing(t *testing.T) {
 
 	if _, err := os.Stat(dirs.getter); err != nil {
 		t.Errorf("expected the %s plugin to be kept, stat returned %v", getterPluginName, err)
+	}
+}
+
+func TestInstallHookFailsWhenDownloadFails(t *testing.T) {
+	dirs := newPluginDirs(t, "helm-acr")
+	defer os.RemoveAll(dirs.plugins)
+
+	shim, err := ioutil.TempDir("", "helm-acr-shim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(shim)
+	if err := ioutil.WriteFile(filepath.Join(shim, "curl"), []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := runInstallHook("HELM_PLUGIN_DIR="+dirs.main, "PATH="+shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err == nil {
+		t.Fatalf("expected the install hook to fail when the download fails, got\n%s", output)
+	}
+	if _, err := os.Stat(dirs.getter); !os.IsNotExist(err) {
+		t.Errorf("expected no %s plugin without a binary, stat returned %v", getterPluginName, err)
 	}
 }
 

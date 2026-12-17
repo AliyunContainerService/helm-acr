@@ -1,4 +1,6 @@
-#!/bin/sh -e
+#!/bin/sh
+
+set -e
 
 # Helm 4 loads a plugin that declares downloaders as a getter only, so the
 # acr:// downloader is installed as a plugin of its own next to this one.
