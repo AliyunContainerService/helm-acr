@@ -202,7 +202,10 @@ func registerTestRepoInHelmEnvironment(t *testing.T, url string) string {
 		t.Fatal(err)
 	}
 
+	// No helm binary exists at that path: version detection then falls back
+	// to Helm 3, keeping the tests independent of the helm installed on the host.
 	for key, value := range map[string]string{
+		"HELM_BIN":               filepath.Join(dir, "helm"),
 		"HELM_REPOSITORY_CONFIG": repoFile,
 		"HELM_REPOSITORY_CACHE":  filepath.Join(dir, "cache"),
 		"HELM_PLUGINS":           filepath.Join(dir, "plugins"),
